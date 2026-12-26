@@ -6,6 +6,8 @@ window.__ModuleLoader__.load({
 
     const NS = 'task-notifier';
     const MAX_NOTICES = 3;
+    const WINDOWS_NOTIFY_ROUTE = 'task-notifier/windows-notify';
+    const WINDOWS_NOTIFY_TIMEOUT_MS = 15000;
     const DEFAULT_SETTINGS = Object.freeze({
       soundEnabled: true,
       inAppEnabled: true,
@@ -32,7 +34,7 @@ window.__ModuleLoader__.load({
         inAppSetting: 'In-app banner',
         inAppSettingHint: 'Show a banner at the top of the DSH window.',
         windowsSetting: 'Windows notifications',
-        windowsSettingHint: 'Use native Windows toast notifications. Enabled visual channels work independently: if both this and the in-app banner are on, both are shown. Turn off the in-app banner if you only want Windows notifications.',
+        windowsSettingHint: 'Send a real Windows system notification through the DSH desktop host. It works while DSH is in front, in the background or minimized. Both visual channels are independent: when both are on, both fire. Windows notification and Do Not Disturb settings can still suppress it.',
         dismissSetting: 'Auto-dismiss time',
         dismissSettingHint: 'Seconds before an in-app banner disappears. Set 0 to keep it until dismissed. Hovering or focusing a banner pauses the timer.',
         secondsUnit: 'seconds',
@@ -41,16 +43,15 @@ window.__ModuleLoader__.load({
         saving: 'Saving…',
         saved: 'Saved',
         saveFailed: 'Could not save. Please try again.',
-        permissionLabel: 'Windows notification permission',
-        permissionGranted: 'Allowed',
-        permissionDenied: 'Blocked',
-        permissionDefault: 'Not requested yet',
-        permissionUnsupported: 'Not supported here',
-        permissionAllow: 'Allow notifications',
-        permissionRequesting: 'Requesting…',
-        permissionDeniedHint: 'Allow notifications for DeepSeek Harness in Windows settings, then restart DSH.',
         testReminder: 'Send test reminder',
-        testReminderHint: 'Tests the saved settings. Click once if the browser asks for notification permission.',
+        testReminderHint: 'Uses the saved switches to send a test banner, Windows notification or chime.',
+        testing: 'Sending…',
+        testSentWindows: 'Sent to the Windows notification center.',
+        testSentInApp: 'In-app test banner shown.',
+        testSentSound: 'Test chime played.',
+        windowsTestFailed: 'Could not send a Windows notification. Check Windows notification settings or the DSH logs.',
+        testFailed: 'Could not send the test reminder.',
+        nothingEnabled: 'No reminder channel is enabled. Turn on at least one first.',
         previewTitle: 'Test reminder',
         previewSession: 'This is how task reminders will look.',
         summarySound: 'Sound',
@@ -80,7 +81,7 @@ window.__ModuleLoader__.load({
         inAppSetting: '应用内弹窗',
         inAppSettingHint: '在 DSH 窗口顶部显示任务结果横幅。',
         windowsSetting: 'Windows 通知',
-        windowsSettingHint: '通过 Windows 原生通知提醒，DSH 在后台或最小化时也能通知。各视觉通道独立生效：同时开启应用内弹窗和 Windows 通知时，两者都会显示；只想接收 Windows 通知时请关闭应用内弹窗。',
+        windowsSettingHint: '通过 DSH 桌面端宿主发送真正的 Windows 系统通知，前台、后台或最小化时都会发送。各视觉通道独立生效：同时开启应用内弹窗和 Windows 通知时，两者都会显示；Windows 通知或勿扰设置仍可能拦截系统通知。',
         dismissSetting: '自动消失时间',
         dismissSettingHint: '应用内弹窗多少秒后消失。填写 0 表示不自动消失；鼠标悬停或键盘聚焦时暂停计时。',
         secondsUnit: '秒',
@@ -89,16 +90,15 @@ window.__ModuleLoader__.load({
         saving: '正在保存…',
         saved: '已保存',
         saveFailed: '保存失败，请重试。',
-        permissionLabel: 'Windows 通知权限',
-        permissionGranted: '已允许',
-        permissionDenied: '已阻止',
-        permissionDefault: '尚未请求',
-        permissionUnsupported: '当前环境不支持',
-        permissionAllow: '允许发送通知',
-        permissionRequesting: '正在请求…',
-        permissionDeniedHint: '请在 Windows 通知设置中允许 DeepSeek Harness 发送通知，然后重启 DSH。',
         testReminder: '发送测试提醒',
-        testReminderHint: '使用已保存的设置测试。若浏览器弹出通知权限请求，请点击允许。',
+        testReminderHint: '按已保存的开关发送测试横幅、Windows 通知或提示音。',
+        testing: '发送中…',
+        testSentWindows: '已交给 Windows 通知中心发送。',
+        testSentInApp: '已显示应用内测试横幅。',
+        testSentSound: '已播放测试提示音。',
+        windowsTestFailed: 'Windows 通知发送失败，请检查 Windows 通知设置或 DSH 日志。',
+        testFailed: '发送测试提醒失败，请稍后重试。',
+        nothingEnabled: '还没有开启任何提醒方式，请先打开至少一个开关。',
         previewTitle: '测试提醒',
         previewSession: '这就是任务提醒显示的效果。',
         summarySound: '提示音',
@@ -449,59 +449,37 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function getNotificationPermission() {
+    async function showNativeNotification(notice, t) {
+      const title = t(notice.preview ? 'previewTitle' : notice.failed ? 'failedTitle' : 'successTitle');
+      const body = notice.preview ? t('previewSession') : String(notice.title || '');
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), WINDOWS_NOTIFY_TIMEOUT_MS);
       try {
-        const Api = window.Notification;
-        if (typeof Api !== 'function') return 'unsupported';
-        return Api.permission === 'granted' || Api.permission === 'denied' ? Api.permission : 'default';
-      } catch {
-        return 'unsupported';
-      }
-    }
-
-    function requestNotificationPermission() {
-      try {
-        const Api = window.Notification;
-        if (typeof Api !== 'function') return Promise.resolve('unsupported');
-        if (Api.permission === 'granted' || Api.permission === 'denied') return Promise.resolve(Api.permission);
-        return Promise.resolve(Api.requestPermission()).then(
-          result => (result === 'granted' || result === 'denied' ? result : getNotificationPermission()),
-          () => getNotificationPermission(),
-        );
-      } catch {
-        return Promise.resolve(getNotificationPermission());
-      }
-    }
-
-    function showNativeNotification(notice, t, onOpen) {
-      if (getNotificationPermission() !== 'granted') return false;
-      try {
-        const Api = window.Notification;
-        const notification = new Api(t(notice.preview ? 'previewTitle' : notice.failed ? 'failedTitle' : 'successTitle'), {
-          body: notice.preview ? t('previewSession') : notice.title,
-          silent: true,
-          tag: `dsh-task-notifier-${notice.key}`,
+        // The DSH desktop host exposes a loopback route for this bundle. The
+        // host turns the request into a WinRT toast; renderer Notification is
+        // not reliable in Electron on Windows.
+        const response = await fetch(WINDOWS_NOTIFY_ROUTE, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({ title: title.slice(0, 160), body: body.slice(0, 500) }),
+          signal: controller.signal,
         });
-        notification.onclick = () => {
-          try {
-            window.focus();
-          } catch {
-            // Focusing is a convenience; opening the session is the important part.
-          }
-          if (!notice.preview) onOpen(notice);
-          try {
-            notification.close();
-          } catch {
-            // The OS may already have dismissed the toast.
-          }
-        };
-        notification.onerror = event => {
-          console.warn('[task-notifier] Windows could not display the notification:', event);
-        };
+        let result = null;
+        try {
+          result = await response.json();
+        } catch {
+          // A proxy or a disabled host route may return an empty or HTML body.
+        }
+        if (!response.ok || !result || result.ok !== true) {
+          console.warn('[task-notifier] Windows toast failed:', result && result.code, result && result.error);
+          return false;
+        }
         return true;
       } catch (error) {
-        console.warn('[task-notifier] Could not create a Windows notification:', error);
+        console.warn('[task-notifier] Windows toast request failed:', error);
         return false;
+      } finally {
+        window.clearTimeout(timer);
       }
     }
 
@@ -716,8 +694,7 @@ window.__ModuleLoader__.load({
       const [draft, setDraft] = React.useState(saved);
       const [dismissText, setDismissText] = React.useState(() => String(saved.dismissSeconds));
       const [saving, setSaving] = React.useState(false);
-      const [requesting, setRequesting] = React.useState(false);
-      const [permission, setPermission] = React.useState(getNotificationPermission);
+      const [testing, setTesting] = React.useState(false);
       const [message, setMessage] = React.useState(null);
 
       React.useEffect(() => {
@@ -727,8 +704,8 @@ window.__ModuleLoader__.load({
       }, [savedKey]);
 
       React.useEffect(() => {
-        if (message !== 'saved') return undefined;
-        const timer = window.setTimeout(() => setMessage(null), 3200);
+        if (message === null) return undefined;
+        const timer = window.setTimeout(() => setMessage(null), message === 'saved' ? 3200 : 6000);
         return () => window.clearTimeout(timer);
       }, [message]);
 
@@ -762,43 +739,35 @@ window.__ModuleLoader__.load({
       const dismissValid = Number.isInteger(dismissNumber) && dismissNumber >= 0 && dismissNumber <= 300;
       const candidate = { ...draft, dismissSeconds: dismissValid ? dismissNumber : saved.dismissSeconds };
       const dirty = dismissValid && !sameSettings(candidate, saved);
-      const busy = saving || requesting;
+      const busy = saving || testing;
       const disabled = busy || !ready;
       const updateDraft = (field, value) => {
         setDraft(previous => ({ ...previous, [field]: value }));
         setMessage(null);
       };
-      const permissionKey = {
-        granted: 'permissionGranted',
-        denied: 'permissionDenied',
-        default: 'permissionDefault',
-        unsupported: 'permissionUnsupported',
-      }[permission] || 'permissionUnsupported';
-
-      const allowNotifications = async () => {
-        if (busy) return;
-        setRequesting(true);
-        try {
-          setPermission(await requestNotificationPermission());
-        } finally {
-          setRequesting(false);
-        }
-      };
-
       const sendTest = async () => {
         if (busy) return;
-        let current = getNotificationPermission();
-        setPermission(current);
-        if (saved.windowsEnabled && current === 'default') {
-          setRequesting(true);
-          try {
-            current = await requestNotificationPermission();
-            setPermission(current);
-          } finally {
-            setRequesting(false);
+        setTesting(true);
+        setMessage(null);
+        try {
+          const result = await preview();
+          if (!result || (!result.windowsRequested && !result.inAppRequested && !result.soundRequested)) {
+            setMessage('nothingEnabled');
+          } else if (result.windowsRequested && !result.windowsOk) {
+            setMessage('windowsTestFailed');
+          } else if (result.windowsRequested) {
+            setMessage('testSentWindows');
+          } else if (result.inAppRequested) {
+            setMessage('testSentInApp');
+          } else {
+            setMessage('testSentSound');
           }
+        } catch (error) {
+          console.error('[task-notifier] could not send a test reminder:', error);
+          setMessage('testFailed');
+        } finally {
+          setTesting(false);
         }
-        preview();
       };
 
       const save = async () => {
@@ -806,14 +775,6 @@ window.__ModuleLoader__.load({
         setSaving(true);
         setMessage(null);
         try {
-          if (draft.windowsEnabled && getNotificationPermission() === 'default') {
-            setRequesting(true);
-            try {
-              setPermission(await requestNotificationPermission());
-            } finally {
-              setRequesting(false);
-            }
-          }
           const accepted = await form.mutate([
             { op: 'set', path: ['soundEnabled'], value: candidate.soundEnabled },
             { op: 'set', path: ['inAppEnabled'], value: candidate.inAppEnabled },
@@ -832,9 +793,19 @@ window.__ModuleLoader__.load({
           setMessage('failed');
         } finally {
           setSaving(false);
-          setPermission(getNotificationPermission());
         }
       };
+      const messageIsError = message === 'failed' || message === 'testFailed'
+        || message === 'windowsTestFailed' || message === 'nothingEnabled';
+      const messageKey = {
+        failed: 'saveFailed',
+        testFailed: 'testFailed',
+        windowsTestFailed: 'windowsTestFailed',
+        nothingEnabled: 'nothingEnabled',
+        testSentWindows: 'testSentWindows',
+        testSentInApp: 'testSentInApp',
+        testSentSound: 'testSentSound',
+      }[message];
 
       return h('div', { className: 'dtn-settings', 'data-dtn-settings': '' },
         heading,
@@ -878,28 +849,17 @@ window.__ModuleLoader__.load({
             ),
           ),
         ),
-        h('div', { className: 'dtn-permission' },
-          h('div', { className: 'dtn-permission-copy' },
-            h('span', { className: 'dtn-permission-label' }, t('permissionLabel')),
-            h('span', {
-              className: 'dtn-permission-state',
-              'data-notification-permission': permission,
-            }, t(permissionKey)),
-          ),
-          permission === 'default' ? h('button', {
-            type: 'button', className: 'dtn-button dtn-button--secondary',
-            disabled, onClick: allowNotifications,
-          }, requesting ? t('permissionRequesting') : t('permissionAllow')) : null,
-          permission === 'denied' ? h('span', { className: 'dtn-permission-hint' }, t('permissionDeniedHint')) : null,
-        ),
         !dismissValid ? h('p', { className: 'dtn-settings-error', role: 'alert' }, t('invalidDismiss')) : null,
-        message === 'failed' ? h('p', { className: 'dtn-settings-error', role: 'alert' }, t('saveFailed')) : null,
+        messageKey ? h('p', {
+          className: messageIsError ? 'dtn-settings-error' : 'dtn-settings-status',
+          role: messageIsError ? 'alert' : 'status',
+        }, t(messageKey)) : null,
         message === 'saved' ? h('p', { className: 'dtn-settings-status', role: 'status' }, t('saved')) : null,
         h('div', { className: 'dtn-settings-footer' },
           h('button', {
             type: 'button', className: 'dtn-button dtn-button--secondary',
             disabled: busy, onClick: sendTest,
-          }, t('testReminder')),
+          }, testing ? t('testing') : t('testReminder')),
           h('button', {
             type: 'button', className: 'dtn-button dtn-button--primary',
             disabled: disabled || !dismissValid || !dirty, onClick: save,
@@ -955,8 +915,6 @@ window.__ModuleLoader__.load({
           console.error('[task-notifier] could not open session:', error);
         }
       };
-      const openNoticeRef = React.useRef(openNotice);
-      openNoticeRef.current = openNotice;
       const presentRef = React.useRef(null);
 
       const present = incoming => {
@@ -970,33 +928,42 @@ window.__ModuleLoader__.load({
             return [...kept, notice].slice(-MAX_NOTICES);
           });
         };
+        const nativeSends = [];
         for (const item of incoming) {
           const raw = { ...item, dismissMs: Math.max(0, current.dismissSeconds) * 1000 };
           // The two visual channels are independent. A focused DSH window still
           // shows a Windows toast when Windows notifications are enabled; choose
           // only one visual channel in settings if you do not want both.
           if (current.inAppEnabled) showInApp(raw);
-          if (current.windowsEnabled && getNotificationPermission() === 'granted') {
-            const shown = showNativeNotification(raw, t, openNoticeRef.current);
-            if (!shown && !current.inAppEnabled) {
-              console.warn('[task-notifier] Windows notification was unavailable and the in-app banner is off.');
-            }
+          if (current.windowsEnabled) {
+            nativeSends.push(showNativeNotification(raw, t).then(shown => {
+              if (!shown && !current.inAppEnabled) {
+                console.warn('[task-notifier] Windows notification failed and the in-app banner is off.');
+              }
+              return shown;
+            }));
           }
         }
         if (current.soundEnabled) audio.play(incoming.some(notice => notice.failed));
+        return Promise.all(nativeSends).then(results => ({
+          windowsRequested: current.windowsEnabled && incoming.length > 0,
+          windowsOk: results.every(Boolean),
+          inAppRequested: current.inAppEnabled && incoming.length > 0,
+          soundRequested: current.soundEnabled && incoming.length > 0,
+        }));
       };
       presentRef.current = present;
 
       React.useEffect(() => subscribePreview(() => {
         const current = settingsRef.current;
-        presentRef.current([{
+        if (current.soundEnabled) audio.prime();
+        return presentRef.current([{
           key: `preview-${Date.now()}-${++serialRef.current}`,
           sessionId: null,
           title: '',
           failed: false,
           preview: true,
         }]);
-        if (current.soundEnabled) audio.prime();
       }), [audio, subscribePreview]);
 
       React.useEffect(() => {
@@ -1069,14 +1036,24 @@ window.__ModuleLoader__.load({
           previewListeners.add(listener);
           return () => previewListeners.delete(listener);
         };
-        const preview = () => {
+        const preview = async () => {
+          let failed = false;
+          const aggregate = { windowsRequested: false, windowsOk: true, inAppRequested: false, soundRequested: false };
           for (const listener of [...previewListeners]) {
             try {
-              listener();
+              const result = await listener();
+              if (!result) continue;
+              aggregate.windowsRequested = aggregate.windowsRequested || result.windowsRequested === true;
+              aggregate.windowsOk = aggregate.windowsOk && result.windowsOk !== false;
+              aggregate.inAppRequested = aggregate.inAppRequested || result.inAppRequested === true;
+              aggregate.soundRequested = aggregate.soundRequested || result.soundRequested === true;
             } catch (error) {
+              failed = true;
               console.error('[task-notifier] could not show preview:', error);
             }
           }
+          if (failed) throw new Error('The reminder preview failed.');
+          return aggregate;
         };
 
         ctx.effect(() => {

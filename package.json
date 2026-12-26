@@ -1,6 +1,6 @@
 {
   "name": "dsh-task-alert-center",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "DSH task alerts with independently configurable chime, clickable in-app banners, Windows notifications, and an adjustable auto-dismiss timer.",
   "license": "MIT",
   "homepage": "https://github.com/lin2code/dsh-task-alert-center#readme",
@@ -27,6 +27,7 @@
   "files": [
     "index.js",
     "client.js",
+    "windows-toast.ps1",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
