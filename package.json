@@ -1,0 +1,48 @@
+{
+  "name": "dsh-task-alert-center",
+  "version": "2.0.0",
+  "description": "Configurable DSH task alerts with a gentle chime, clickable in-app banners, Windows notifications, and an adjustable auto-dismiss timer.",
+  "license": "MIT",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "notifications",
+    "windows"
+  ],
+  "type": "module",
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": "^3.20.1"
+  },
+  "devDependencies": {
+    "@deepseek-ai/schemastery": "^3.20.1"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE",
+    "docs/*.png"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-session-status",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  }
+}

@@ -1,0 +1,3 @@
+- insert:
+    - id: task-notifier
+      name: 'dsh-task-alert-center'

@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "title": "Task completion notifier",
+    "description": "Alerts you when a DSH task finishes: choose a gentle chime, an in-app banner, or a Windows notification, set when banners auto-dismiss, and preview the reminder from plugin settings."
+  },
+  "region": "Task notifications",
+  "successTitle": "Task complete",
+  "failedTitle": "Task needs attention",
+  "open": "Open session",
+  "dismiss": "Dismiss notification",
+  "soundLabel": "Completion sound",
+  "soundOnHint": "Mute completion sound",
+  "soundOffHint": "Turn completion sound on"
+}

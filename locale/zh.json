@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "title": "任务完成提醒",
+    "description": "DSH 任务结束时提醒你：可分别开关柔和提示音、应用内完成横幅和 Windows 通知，自定义横幅自动消失时间，并能在插件设置中预览提醒效果。"
+  },
+  "region": "任务完成提示",
+  "successTitle": "任务已完成",
+  "failedTitle": "任务遇到错误",
+  "open": "查看会话",
+  "dismiss": "关闭提示",
+  "soundLabel": "提示音",
+  "soundOnHint": "关闭提示音",
+  "soundOffHint": "开启提示音"
+}
