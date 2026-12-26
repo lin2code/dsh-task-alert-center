@@ -39,7 +39,7 @@
 
 ## 安装
 
-插件发布后可在 DSH 的插件市场搜索 **任务完成提醒** 或 `dsh-task-alert-center`。也可以将本目录作为本地插件安装到 DSH：
+插件市场收录后可在 DSH 的插件市场搜索 **任务完成提醒** 或 `dsh-task-alert-center`。市场收录前，可以从 [GitHub Releases](https://github.com/lin2code/dsh-task-alert-center/releases) 下载插件包，也可以将本目录作为本地插件安装到 DSH：
 
 ```text
 DSH → 插件 → 添加插件 → 选择本地插件目录
