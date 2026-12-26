@@ -32,7 +32,7 @@ window.__ModuleLoader__.load({
         inAppSetting: 'In-app banner',
         inAppSettingHint: 'Show a banner at the top of the DSH window.',
         windowsSetting: 'Windows notifications',
-        windowsSettingHint: 'Use native Windows toasts so reminders are visible outside DSH. When both banners are enabled, DSH uses the in-app banner while focused and Windows notifications while in the background.',
+        windowsSettingHint: 'Use native Windows toast notifications. Enabled visual channels work independently: if both this and the in-app banner are on, both are shown. Turn off the in-app banner if you only want Windows notifications.',
         dismissSetting: 'Auto-dismiss time',
         dismissSettingHint: 'Seconds before an in-app banner disappears. Set 0 to keep it until dismissed. Hovering or focusing a banner pauses the timer.',
         secondsUnit: 'seconds',
@@ -80,7 +80,7 @@ window.__ModuleLoader__.load({
         inAppSetting: '应用内弹窗',
         inAppSettingHint: '在 DSH 窗口顶部显示任务结果横幅。',
         windowsSetting: 'Windows 通知',
-        windowsSettingHint: '使用 Windows 原生通知，切到其他窗口或最小化后也能收到提醒。同时开启两者时，DSH 在前台显示应用内弹窗，在后台发送 Windows 通知，不会重复提醒。',
+        windowsSettingHint: '通过 Windows 原生通知提醒，DSH 在后台或最小化时也能通知。各视觉通道独立生效：同时开启应用内弹窗和 Windows 通知时，两者都会显示；只想接收 Windows 通知时请关闭应用内弹窗。',
         dismissSetting: '自动消失时间',
         dismissSettingHint: '应用内弹窗多少秒后消失。填写 0 表示不自动消失；鼠标悬停或键盘聚焦时暂停计时。',
         secondsUnit: '秒',
@@ -961,7 +961,6 @@ window.__ModuleLoader__.load({
 
       const present = incoming => {
         const current = settingsRef.current;
-        const focused = typeof document.hasFocus === 'function' && document.hasFocus();
         if (incoming.some(item => item.preview)) {
           setNotices(existing => existing.filter(item => !item.preview));
         }
@@ -973,24 +972,15 @@ window.__ModuleLoader__.load({
         };
         for (const item of incoming) {
           const raw = { ...item, dismissMs: Math.max(0, current.dismissSeconds) * 1000 };
-          const wantsNative = current.windowsEnabled && (!current.inAppEnabled || !focused);
-          if (wantsNative) {
-            const permission = getNotificationPermission();
-            if (permission === 'granted') {
-              if (!showNativeNotification(raw, t, openNoticeRef.current) && current.inAppEnabled) showInApp(raw);
-            } else if (permission === 'default') {
-              void requestNotificationPermission().then(result => {
-                if (result === 'granted') {
-                  if (!showNativeNotification(raw, t, openNoticeRef.current) && current.inAppEnabled) showInApp(raw);
-                } else if (current.inAppEnabled) {
-                  showInApp(raw);
-                }
-              });
-            } else if (current.inAppEnabled) {
-              showInApp(raw);
+          // The two visual channels are independent. A focused DSH window still
+          // shows a Windows toast when Windows notifications are enabled; choose
+          // only one visual channel in settings if you do not want both.
+          if (current.inAppEnabled) showInApp(raw);
+          if (current.windowsEnabled && getNotificationPermission() === 'granted') {
+            const shown = showNativeNotification(raw, t, openNoticeRef.current);
+            if (!shown && !current.inAppEnabled) {
+              console.warn('[task-notifier] Windows notification was unavailable and the in-app banner is off.');
             }
-          } else if (current.inAppEnabled) {
-            showInApp(raw);
           }
         }
         if (current.soundEnabled) audio.play(incoming.some(notice => notice.failed));
@@ -1116,9 +1106,9 @@ window.__ModuleLoader__.load({
           order: 120,
           label: () => t('region'),
         }, Notifier));
-        ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
-          name: 'plugins.row.config',
-          key: 'dsh-task-alert-center#task-notifier',
+        ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+          name: 'plugins.bundle.config',
+          key: 'dsh-task-alert-center',
         }, Settings));
       },
     };
